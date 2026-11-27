@@ -102,6 +102,32 @@ def _parse_fps_value(value: str | None) -> float | None:
         return None
 
 
+def _field_order_label(value: str | None) -> str:
+    mapping = {
+        "tt": _("TFF"),
+        "tb": _("TFF"),
+        "bb": _("BFF"),
+        "bt": _("BFF"),
+        "progressive": _("Progressive"),
+    }
+    return mapping.get((value or "").strip().lower(), "")
+
+
+def _preferred_stream_fps(stream: dict[str, Any]) -> float:
+    avg_fps = _parse_fps_value(str(stream.get("avg_frame_rate") or ""))
+    real_fps = _parse_fps_value(str(stream.get("r_frame_rate") or ""))
+    codec_name = str(stream.get("codec_name") or "").strip().lower()
+
+    if avg_fps and real_fps:
+        # Some Blackmagic/QuickTime raw captures report a misleading average rate
+        # while the real frame rate remains correct and stable.
+        if codec_name == "rawvideo" and abs(avg_fps - real_fps) >= 0.2:
+            return real_fps
+        return avg_fps
+
+    return avg_fps or real_fps or 0.0
+
+
 def _probe_media(path: str) -> dict[str, Any]:
     rc, out, _ = _run_command(
         [
@@ -111,7 +137,7 @@ def _probe_media(path: str) -> dict[str, Any]:
             "-print_format",
             "json",
             "-show_entries",
-            "format=duration,format_name:stream=index,codec_type,codec_name,avg_frame_rate",
+            "format=duration,format_name:stream=index,codec_type,codec_name,avg_frame_rate,r_frame_rate,field_order,width,height,pix_fmt",
             path,
         ],
         timeout=15.0,
@@ -324,6 +350,7 @@ class EditPage(Gtk.Box):
         self._source_video_codec = ""
         self._source_audio_codec = ""
         self._source_fps = 0.0
+        self._source_field_order = ""
         self._updating_trim_controls = False
         self._updating_seek_scale = False
 
@@ -609,7 +636,8 @@ class EditPage(Gtk.Box):
             codec_name = str(stream.get("codec_name") or "")
             if codec_type == "video" and not self._source_video_codec:
                 self._source_video_codec = codec_name
-                self._source_fps = _parse_fps_value(stream.get("avg_frame_rate")) or 0.0
+                self._source_fps = _preferred_stream_fps(stream)
+                self._source_field_order = _field_order_label(stream.get("field_order"))
             elif codec_type == "audio" and not self._source_audio_codec:
                 self._source_audio_codec = codec_name
 
@@ -620,6 +648,8 @@ class EditPage(Gtk.Box):
             video_text = self._source_video_codec
             if self._source_fps > 0.0:
                 video_text += f" @ {self._source_fps:.3f} fps"
+            if self._source_field_order:
+                video_text += f" ({self._source_field_order})"
             parts.append(_("Video: ") + video_text)
         if self._source_audio_codec:
             parts.append(_("Audio: ") + self._source_audio_codec)

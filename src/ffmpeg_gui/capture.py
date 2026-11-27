@@ -434,6 +434,57 @@ def _magix_em28xx_hint(video_device: str) -> str:
     )
 
 
+def _blackmagic_pci_cards() -> list[str]:
+    cards: list[str] = []
+    sysfs_root = Path("/sys/bus/pci/devices")
+    if sysfs_root.exists():
+        for device_path in sorted(sysfs_root.iterdir()):
+            vendor = _read_text_file(device_path / "vendor").lower()
+            if vendor != "0xbdbd":
+                continue
+            device_id = _read_text_file(device_path / "device").lower()
+            slot = device_path.name
+            cards.append(f"{slot} ({device_id or 'unknown'})")
+
+    if cards:
+        return cards
+
+    rc, out, err = _run_command(["lspci", "-nn"], timeout=8)
+    text = "\n".join(part for part in (out, err) if part)
+    if rc == 0 and text:
+        for raw in text.splitlines():
+            line = raw.strip()
+            if "bdbd:" in line.lower() or "blackmagic" in line.lower():
+                cards.append(line)
+    return cards
+
+
+def _ffmpeg_has_decklink_input() -> bool:
+    rc, out, err = _run_command(["ffmpeg", "-hide_banner", "-devices"], timeout=8)
+    if rc not in (0, 1) and not out and not err:
+        return False
+    text = "\n".join(part for part in (out, err) if part).lower()
+    return "decklink" in text
+
+
+def _blackmagic_backend_hint(video_devices: list[dict[str, str]]) -> str:
+    cards = _blackmagic_pci_cards()
+    if not cards:
+        return ""
+
+    if any("blackmagic" in (dev.get("name", "") + dev.get("path", "")).lower() for dev in video_devices):
+        return ""
+
+    if _ffmpeg_has_decklink_input():
+        return _(
+            "Blackmagic PCIe capture hardware detected, but this app currently only enumerates V4L2 devices in the Capture tab."
+        )
+
+    return _(
+        "Blackmagic PCIe capture hardware detected, but no usable capture backend is available here. This app currently uses V4L2 for device discovery, and the current FFmpeg build does not expose DeckLink input support."
+    )
+
+
 def list_video_devices() -> list[dict[str, str]]:
     rc, out, _ = _run_command(["v4l2-ctl", "--list-devices"], timeout=8)
     if rc == 0 and out:
@@ -684,6 +735,7 @@ class CapturePage(Gtk.Box):
 
         self._audio_source_backends: dict[str, str] = {}
         self._current_video_formats: list[dict[str, Any]] = []
+        self._backend_hint_text = ""
 
         self._preview_pipeline = None
         self._preview_bus = None
@@ -932,6 +984,7 @@ class CapturePage(Gtk.Box):
         current_audio = self.audio_source_combo.get_active_id() or ""
 
         video_devices = list_video_devices()
+        self._backend_hint_text = _blackmagic_backend_hint(video_devices)
         self.video_device_combo.remove_all()
         for dev in video_devices:
             self.video_device_combo.append(dev["path"], f"{dev['name']} -> {dev['path']}")
@@ -1332,8 +1385,13 @@ class CapturePage(Gtk.Box):
 
     def _update_device_hints(self) -> None:
         video_device = self.video_device_combo.get_active_id() or ""
-        hint = _magix_em28xx_hint(video_device)
-        self.device_hint_label.set_text(hint)
+        hints: list[str] = []
+        magix_hint = _magix_em28xx_hint(video_device)
+        if magix_hint:
+            hints.append(magix_hint)
+        if self._backend_hint_text:
+            hints.append(self._backend_hint_text)
+        self.device_hint_label.set_text("\n".join(hints))
 
     def on_match_fps_toggled(self, _button: Gtk.CheckButton) -> None:
         self.output_fps_spin.set_sensitive(not self.match_fps_check.get_active())

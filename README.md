@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **Recommended successor: [SlashDigitize](https://github.com/slashmad/SlashDigitize)**
+>
+> We recommend using **[SlashDigitize](https://github.com/slashmad/SlashDigitize)** instead of SlashmadFFmpegGUI. SlashDigitize is the updated, combined successor to both SlashmadFFmpegGUI and [slashmad-arecordgui](https://github.com/slashmad/slashmad-arecordgui), bringing the video and audio workflows together into one native GTK4/libadwaita application.
+
 <p align="center">
   <img src="slashmad-ffmpeggui.png" width="160" alt="SlashmadFFmpegGUI icon">
 </p>
@@ -202,17 +207,22 @@ Notes:
 
 - Inside Flatpak, hardware probing uses host commands via `flatpak-spawn --host`.
 - Capture discovery for `v4l2-ctl`, `pactl`, and `arecord` is executed on host.
+- The app intentionally has broad host-filesystem access so paths passed to host
+  tools such as FFmpeg refer to the same files inside and outside the sandbox.
+- Flatpak excludes host `/tmp` from `--filesystem=host`, so timelapse concat
+  lists and RAW previews are created temporarily beside the selected output
+  file. This keeps their paths identical for the app and host FFmpeg.
 - The included Flatpak manifest grants the permissions needed for capture workflows:
   - `--share=network`
   - `--share=ipc`
   - `--device=all`
   - `--socket=pulseaudio`
   - `--filesystem=/run/udev:ro`
-  - `--filesystem=/mnt`
-  - `--filesystem=/media`
-  - `--filesystem=/run/media`
-  - `--filesystem=xdg-download`
-  - `--filesystem=xdg-videos`
+  - `--filesystem=host`
+
+This trades away most Flatpak filesystem isolation. It is deliberate for this
+host-tool frontend: the app and the commands it launches must resolve identical
+absolute paths.
 
 The app now ships its own compact dark styling, so a separate Flatpak dark-theme override should normally not be needed.
 

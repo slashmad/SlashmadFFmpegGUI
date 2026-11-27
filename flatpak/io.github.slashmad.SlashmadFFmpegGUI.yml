@@ -12,11 +12,7 @@ finish-args:
   - --device=all
   - --talk-name=org.freedesktop.Flatpak
   - --filesystem=/run/udev:ro
-  - --filesystem=/mnt
-  - --filesystem=/media
-  - --filesystem=/run/media
-  - --filesystem=xdg-download
-  - --filesystem=xdg-videos
+  - --filesystem=host
 modules:
   - name: ffmpeg-gui
     buildsystem: simple

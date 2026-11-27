@@ -140,13 +140,16 @@ def _largest_embedded_jpeg(raw_path: str) -> bytes | None:
     return largest
 
 
-def prepare_inputs_for_timelapse(image_paths: list[str]) -> PreparedInputs:
+def prepare_inputs_for_timelapse(
+    image_paths: list[str],
+    temp_parent: str | None = None,
+) -> PreparedInputs:
     raw_paths = [path for path in image_paths if os.path.splitext(path)[1].lower() in RAW_EXTENSIONS]
     if not raw_paths:
         return PreparedInputs(paths=list(image_paths), warnings=[], temp_dir=None)
 
     prepared_paths: list[str] = []
-    temp_dir = tempfile.mkdtemp(prefix="slashmad-raw-previews-")
+    temp_dir = tempfile.mkdtemp(prefix=".slashmad-raw-previews-", dir=temp_parent)
     used_names: set[str] = set()
 
     try:
@@ -183,8 +186,19 @@ def prepare_inputs_for_timelapse(image_paths: list[str]) -> PreparedInputs:
         raise
 
 
-def write_concat_file(image_paths: list[str], fps: float | None) -> str:
-    handle = tempfile.NamedTemporaryFile(mode="w", delete=False, suffix=".ffconcat")
+def write_concat_file(
+    image_paths: list[str],
+    fps: float | None,
+    directory: str | None = None,
+) -> str:
+    handle = tempfile.NamedTemporaryFile(
+        mode="w",
+        delete=False,
+        prefix=".slashmad-",
+        suffix=".ffconcat",
+        dir=directory,
+        encoding="utf-8",
+    )
     try:
         handle.write("ffconcat version 1.0\n")
         duration = None

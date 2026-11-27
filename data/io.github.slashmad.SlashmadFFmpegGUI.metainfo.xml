@@ -51,6 +51,15 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.8" date="2026-09-12">
+      <description>
+        <ul>
+          <li>Adds direct Flatpak access to host-mounted filesystems, including NFS shares.</li>
+          <li>Makes timelapse concat lists and RAW previews visible to host FFmpeg.</li>
+          <li>Quotes displayed FFmpeg commands so paths with spaces are unambiguous.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.7" date="2026-03-21">
       <description>
         <p>Fixes Flatpak live preview so audio and video work before capture again.</p>

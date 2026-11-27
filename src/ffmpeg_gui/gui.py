@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 
 import gi
@@ -1142,6 +1143,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if not output_path:
             self.encode_status.set_text(_("Please choose an output file."))
             return
+        output_path = os.path.abspath(os.path.expanduser(output_path))
+        output_dir = os.path.dirname(output_path)
 
         collection = collect_inputs(self.input_items)
         warnings: list[str] = []
@@ -1170,16 +1173,16 @@ class MainWindow(Gtk.ApplicationWindow):
         self._cleanup_concat_file()
         self._cleanup_prepared_inputs()
         try:
-            prepared = prepare_inputs_for_timelapse(collection.paths)
+            prepared = prepare_inputs_for_timelapse(collection.paths, temp_parent=output_dir)
+            self._prepared_input_tempdir = prepared.temp_dir
+            list_file = write_concat_file(prepared.paths, fps, directory=output_dir)
         except Exception as exc:
+            self._cleanup_prepared_inputs()
             self.encode_status.set_text(str(exc))
             return
 
         if prepared.warnings:
             warnings.extend(prepared.warnings)
-        self._prepared_input_tempdir = prepared.temp_dir
-
-        list_file = write_concat_file(prepared.paths, fps)
         self._concat_list_path = list_file
 
         cmd = build_ffmpeg_command(
@@ -1204,7 +1207,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._clear_log()
         if self._prepared_input_tempdir:
             self._append_log(_("RAW preview fallback active. Using embedded JPEG previews for timelapse input."))
-        self._append_log(_("Running:") + " " + " ".join(cmd))
+        self._append_log(_("Running:") + " " + shlex.join(cmd))
 
         try:
             self.runner.start(cmd)
